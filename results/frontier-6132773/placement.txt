@@ -1,0 +1,2 @@
+ROCR_VISIBLE_DEVICES=0
+pid 3719190's current affinity list: 49-55
