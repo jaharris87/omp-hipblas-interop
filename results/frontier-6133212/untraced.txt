@@ -1,0 +1,9 @@
+interop init: handle=0xdb1c80  stream=(nil) (HIP null stream)
+n=67108864, prepare delay=128 iterations per element
+warmup begin: handle=0xdb1c80  stream=(nil) (HIP null stream)
+warmup values: PASS
+interop begin: handle=0xdb1c80  stream=(nil) (HIP null stream)
+interop values: PASS
+control begin: handle=0xdb1c80  stream=(nil) (HIP null stream)
+control values: PASS
+exit 0

@@ -34,6 +34,14 @@ sbatch frontier/run.sbatch            # from the same work directory
 The probe runs one OpenMP thread issuing work, so it does not test how several
 threads' library streams interact.
 
-`results/frontier-6132773/` came from an earlier version (commit 57a025c) that
-called `interop init ... nowait depend(in: ready)` in every pass instead of
-`interop use`.
+Results on Frontier (CCE 21.0.4, ROCm 7.0.2):
+
+- `results/frontier-6133212/`: this version. `interop init` returns the HIP
+  null stream; the host waits inside `interop use ... depend(in:)` for the
+  producer and at the `target nowait` after `interop use ... depend(out:)`
+  for the library call.
+- `results/frontier-6132773/`: an earlier version (commit 57a025c) that called
+  `interop init ... nowait depend(in: ready)` in every pass instead of
+  `interop use`. That init returned a new non-null stream, the control showed
+  that the interop constructs do the ordering, and the host waited at the same
+  two places.

@@ -1,0 +1,13 @@
+
+CONTROL
+GPU timestamps in ms from pass start
+  prepare      0.837 ..    201.357   duration 200.519
+  daxpy      201.382 ..    202.616   duration 1.234
+  scale      202.637 ..    203.423   duration 0.786
+GPU order: prepare -> daxpy -> scale
+call    predecessor   call ms  GPU end-return ms  observation
+daxpy   prepare      0.020       +200.486781  returned while predecessor outstanding
+scale   daxpy        1.391       +200.353629  returned while predecessor outstanding
+
+Control was ordered with both handoffs omitted. Ordering attribution is inconclusive.
+checker exit 0
