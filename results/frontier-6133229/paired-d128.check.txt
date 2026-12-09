@@ -1,0 +1,30 @@
+
+INTEROP
+GPU timestamps in ms from pass start
+  prepare      0.088 ..     25.612   duration 25.524
+  daxpy       25.666 ..     26.884   duration 1.218
+  scale       26.917 ..     27.702   duration 0.785
+GPU order: prepare -> daxpy -> scale
+call    predecessor   call ms  GPU end-return ms  observation
+use-in  prepare     25.543         -0.035639  predecessor finished within call brackets
+daxpy   prepare      0.014         -0.050799  predecessor already finished at entry
+use-out daxpy        0.034         +1.186048  returned while predecessor outstanding
+scale   daxpy        1.229         -0.043423  predecessor finished within call brackets
+
+CONTROL
+GPU timestamps in ms from pass start
+  prepare      0.729 ..     26.892   duration 26.163
+  daxpy        0.755 ..     19.186   duration 18.431
+  scale       26.919 ..     27.703   duration 0.783
+GPU order: daxpy began before prepare ended
+call    predecessor   call ms  GPU end-return ms  observation
+daxpy   prepare      0.013        +26.142058  returned while predecessor outstanding
+scale   daxpy        0.037        +18.398140  returned while predecessor outstanding
+
+Only the interop pass was ordered in this pair.
+The control omits both handoffs. Scale can also overlap prepare.
+
+Interop host timing
+prepare finished during use-in (consistent with a host wait).
+daxpy finished during scale (consistent with a host wait).
+checker exit 3

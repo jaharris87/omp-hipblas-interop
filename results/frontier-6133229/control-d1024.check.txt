@@ -1,0 +1,14 @@
+
+CONTROL
+GPU timestamps in ms from pass start
+  prepare      1.217 ..    202.849   duration 201.632
+  daxpy        0.897 ..     29.850   duration 28.953
+  scale        2.330 ..     34.973   duration 32.643
+GPU order: daxpy began before prepare ended; scale began before daxpy ended
+call    predecessor   call ms  GPU end-return ms  observation
+daxpy   prepare      0.016       +201.957788  returned while predecessor outstanding
+scale   daxpy        1.451        +27.507302  returned while predecessor outstanding
+
+Control exhibited out-of-order or overlapping GPU work.
+The control omits both handoffs. Scale can also overlap prepare.
+checker exit 0

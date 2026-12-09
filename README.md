@@ -36,7 +36,13 @@ threads' library streams interact.
 
 Results on Frontier (CCE 21.0.4, ROCm 7.0.2):
 
-- `results/frontier-6133212/`: this version. `interop init` returns the HIP
+- `results/frontier-6133229/`: this version built with `-DINIT_NOWAIT_DEPEND`,
+  which gives a non-null stream. The `interop use` constructs do the ordering
+  (the control is out of order), and the host waits inside
+  `interop use ... depend(in:)` for the producer and at the `target nowait`
+  after `interop use ... depend(out:)` for the library call. This is the main
+  result.
+- `results/frontier-6133212/`: this version without `-DINIT_NOWAIT_DEPEND`. `interop init` returns the HIP
   null stream; the host waits inside `interop use ... depend(in:)` for the
   producer and at the `target nowait` after `interop use ... depend(out:)`
   for the library call.

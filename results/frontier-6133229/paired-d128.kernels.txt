@@ -1,0 +1,3 @@
+__omp_offloading_8116438_3e000cf1__ZL12scale_outputiPdRi_l72_cce$noloop$form
+__omp_offloading_8116438_3e000cf1__ZL14prepare_inputsiiPdS_Ri_l59_cce$noloop$form
+void rocblas_axpy_kernel<int, 256, double, double, double const*, double*>(int, double, long, double const*, long, int, long, double*, long, int, long, int)
