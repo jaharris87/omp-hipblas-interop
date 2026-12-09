@@ -85,10 +85,13 @@ static void run_pass(const char* label, int n, int delay, double* x, double* y,
         mark("init begin");
         #pragma omp interop init(prefer_type("hip"), targetsync: io) nowait depend(in: ready)
         mark("init returned");
-        stream = get_stream(io, omp_get_interop_ptr);
     }
-    check(hipblasSetStream(handle, stream), "hipblasSetStream");
+    // The daxpy bracket includes the targetsync query and stream binding, so a
+    // host wait in either is attributed to the daxpy submission.
     mark("daxpy begin");
+    if constexpr (handoffs)
+        stream = get_stream(io, omp_get_interop_ptr);
+    check(hipblasSetStream(handle, stream), "hipblasSetStream");
     check(hipblasDaxpy(handle, n, &alpha, x, 1, y, 1), "hipblasDaxpy");
     mark("daxpy returned");
     if constexpr (handoffs) {

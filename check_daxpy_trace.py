@@ -123,6 +123,7 @@ def analyze(phase, times, kernels, daxpy_name):
 def timing_exit(observations):
     # Once the first call spans completion, the second call necessarily starts
     # too late to test that producer. It must not erase the first observation.
+    # A wait seen for either producer outranks an inconclusive result for the other.
     status = 0
     for producer, bridge, submission in (("prepare", "init", "daxpy"), ("daxpy", "use", "scale")):
         for call in (bridge, submission):
@@ -131,13 +132,13 @@ def timing_exit(observations):
                 continue
             if result == Timing.SPANNED:
                 print(f"{producer} finished during {call} (consistent with a host wait).")
-                if status == 0:
-                    status = 3
+                status = 3
             else:
                 print(f"Inconclusive at {call}: {producer} "
                       + ("finished by call entry." if result == Timing.FINISHED
                          else "finished at the host return timestamp."))
-                status = 2
+                if status == 0:
+                    status = 2
             break
         else:
             print(f"{bridge} and {submission} both returned before {producer} finished.")
@@ -148,7 +149,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__, epilog=(
         "Paired run exit codes: 0 = GPU ordered and all four host returns early; "
         "1 = interop GPU order violation; 2 = inconclusive timing or trace; "
-        "3 = predecessor completed within a call bracket. The control reports "
+        "3 = predecessor completed within a call bracket (outranks 2). The control reports "
         "ordering attribution separately."))
     cli.add_argument("kernel_csv")
     cli.add_argument("marker_csv")
