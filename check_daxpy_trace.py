@@ -23,8 +23,8 @@ def passes(markers):
                 raise ValueError(f"unexpected '{label}' marker")
             current = windows[phase] = {"begin": time}
         elif current is not None and label in {
-            "prepare returned", "init begin", "init returned", "daxpy begin", "daxpy returned",
-            "use begin", "use returned", "scale begin", "scale returned", "taskwait returned",
+            "prepare returned", "use-in begin", "use-in returned", "daxpy begin", "daxpy returned",
+            "use-out begin", "use-out returned", "scale begin", "scale returned", "taskwait returned",
             "pass drained",
         }:
             if label in current:
@@ -86,18 +86,18 @@ def handoff(times, bounds, call, producer):
         observation = Timing.TIED
     else:
         observation = Timing.SPANNED
-    print(f"{call:6} {producer:7} {(returned-entered)/1e6:10.3f}"
+    print(f"{call:7} {producer:7} {(returned-entered)/1e6:10.3f}"
           f" {(end-returned)/1e6:+17.6f}  {observation.value}")
     return observation
 
 
 def analyze(phase, times, kernels, daxpy_name):
     print(f"\n{phase.upper()}")
-    labels = ["begin", "prepare returned", "init begin", "init returned", "daxpy begin",
-              "daxpy returned", "use begin", "use returned", "scale begin", "scale returned",
+    labels = ["begin", "prepare returned", "use-in begin", "use-in returned", "daxpy begin",
+              "daxpy returned", "use-out begin", "use-out returned", "scale begin", "scale returned",
               "taskwait returned", "pass drained"]
     if phase == "control":
-        labels = [s for s in labels if not s.startswith(("init ", "use "))]
+        labels = [s for s in labels if not s.startswith(("use-in ", "use-out "))]
     timeline = [times[key] for key in labels]
     if timeline != sorted(timeline):
         raise ValueError(f"host markers out of order in {phase}")
@@ -112,10 +112,10 @@ def analyze(phase, times, kernels, daxpy_name):
     if max(bounds["prepare"][1], bounds["scale"][1]) > times["taskwait returned"]:
         raise ValueError("OpenMP kernel appears after its taskwait; check runtime and trace clocks")
 
-    print("call   predecessor   call ms  GPU end-return ms  observation")
+    print("call    predecessor   call ms  GPU end-return ms  observation")
     calls = [("daxpy", "prepare"), ("scale", "daxpy")]
     if phase == "interop":
-        calls = [("init", "prepare"), calls[0], ("use", "daxpy"), calls[1]]
+        calls = [("use-in", "prepare"), calls[0], ("use-out", "daxpy"), calls[1]]
     observations = {call: handoff(times, bounds, call, producer) for call, producer in calls}
     return not violations, observations
 
@@ -125,7 +125,7 @@ def timing_exit(observations):
     # too late to test that producer. It must not erase the first observation.
     # A wait seen for either producer outranks an inconclusive result for the other.
     status = 0
-    for producer, bridge, submission in (("prepare", "init", "daxpy"), ("daxpy", "use", "scale")):
+    for producer, bridge, submission in (("prepare", "use-in", "daxpy"), ("daxpy", "use-out", "scale")):
         for call in (bridge, submission):
             result = observations[call]
             if result == Timing.EARLY:

@@ -1,8 +1,10 @@
 // Frontier: load PrgEnv-cray, craype-accel-amd-gfx90a and rocm.
 // CC -O2 -std=c++17 -fopenmp -D__HIP_PLATFORM_AMD__ -DTRACE_ROCTX -I"$ROCM_PATH/include" omp_hipblas_daxpy.cpp -L"$ROCM_PATH/lib" -lhipblas -lamdhip64 -lrocprofiler-sdk-roctx -o probe
 // Run on one visible GPU: ./probe [elements [prepare_delay_iterations]]
-// Default: warm-up, measured interop, then a control on the SAME handle and stream.
-// -DCONTROL_ONLY: full interop warm-up, then only the control is measured.
+// One interop object is created before the passes and destroyed after them, as XNet
+// would do once per OpenMP thread at initialization. Each pass hands off with
+// interop use. Default: warm-up, measured interop pass, then a control on the
+// SAME handle and stream. -DCONTROL_ONLY: interop warm-up, then only the control.
 
 #include <omp.h>
 #include <hip/hip_runtime_api.h>
@@ -72,32 +74,29 @@ static void scale_output(int n, double* y, int& done) {
 }
 
 // All target tasks are siblings. Only the true specialization creates the two
-// handoffs. The false specialization reuses the stream from the preceding pass.
+// handoffs. Both specializations use the same interop object, handle and stream.
 template<bool handoffs>
 static void run_pass(const char* label, int n, int delay, double* x, double* y,
-                     hipblasHandle_t handle, omp_interop_t& io, hipStream_t& stream) {
+                     hipblasHandle_t handle, omp_interop_t io, hipStream_t stream) {
     const double alpha = 3.0;
     int ready, done;
     mark(label);
     prepare_inputs(n, delay, x, y, ready);
     mark("prepare returned");
     if constexpr (handoffs) {
-        mark("init begin");
-        #pragma omp interop init(prefer_type("hip"), targetsync: io) nowait depend(in: ready)
-        mark("init returned");
+        // OpenMP -> HIP: later work on the targetsync stream waits for prepare.
+        mark("use-in begin");
+        #pragma omp interop use(io) nowait depend(in: ready)
+        mark("use-in returned");
     }
-    // The daxpy bracket includes the targetsync query and stream binding, so a
-    // host wait in either is attributed to the daxpy submission.
     mark("daxpy begin");
-    if constexpr (handoffs)
-        stream = get_stream(io, omp_get_interop_ptr);
-    check(hipblasSetStream(handle, stream), "hipblasSetStream");
     check(hipblasDaxpy(handle, n, &alpha, x, 1, y, 1), "hipblasDaxpy");
     mark("daxpy returned");
     if constexpr (handoffs) {
-        mark("use begin");
+        // HIP -> OpenMP: done is released when earlier stream work completes.
+        mark("use-out begin");
         #pragma omp interop use(io) nowait depend(out: done)
-        mark("use returned");
+        mark("use-out returned");
     }
     mark("scale begin");
     scale_output(n, y, done);
@@ -147,11 +146,13 @@ int main(int argc, char** argv) {
     check(hipSetDevice(0), "hipSetDevice");
     hipblasHandle_t handle;
     check(hipblasCreate(&handle), "hipblasCreate");
-    hipStream_t stream{};
-    omp_interop_t warm = omp_interop_none;
-#ifndef CONTROL_ONLY
-    omp_interop_t measured = omp_interop_none;
-#endif
+    // Once, before any pass: create the interop object and bind its stream.
+    omp_interop_t io = omp_interop_none;
+    #pragma omp interop init(prefer_type("hip"), targetsync: io)
+    const hipStream_t stream = get_stream(io, omp_get_interop_ptr);
+    check(hipblasSetStream(handle, stream), "hipblasSetStream");
+    std::printf("interop init: handle=%p  stream=%p%s\n", static_cast<void*>(handle),
+                static_cast<void*>(stream), stream ? "" : " (HIP null stream)");
     std::vector<double> host_x(n), host_y(n);
     double *x = host_x.data(), *y = host_y.data();
     bool ok = true;
@@ -161,21 +162,18 @@ int main(int argc, char** argv) {
         #pragma omp parallel
         #pragma omp masked
         {
-            run_pass<true>("warmup begin", n, delay, x, y, handle, warm, stream);
+            run_pass<true>("warmup begin", n, delay, x, y, handle, io, stream);
             ok = check_values("warmup", host_y, y);
 #ifndef CONTROL_ONLY
-            run_pass<true>("interop begin", n, delay, x, y, handle, measured, stream);
+            run_pass<true>("interop begin", n, delay, x, y, handle, io, stream);
             ok = check_values("interop", host_y, y) && ok;
 #endif
-            run_pass<false>("control begin", n, delay, x, y, handle, warm, stream);
+            run_pass<false>("control begin", n, delay, x, y, handle, io, stream);
             // An unordered negative control may produce different values.
             check_values("control", host_y, y);
         }
     }
     check(hipblasDestroy(handle), "hipblasDestroy");
-#ifndef CONTROL_ONLY
-    #pragma omp interop destroy(measured)
-#endif
-    #pragma omp interop destroy(warm)
+    #pragma omp interop destroy(io)
     return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }
