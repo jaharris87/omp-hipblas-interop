@@ -5,6 +5,7 @@
 // would do once per OpenMP thread at initialization. Each pass hands off with
 // interop use. Default: warm-up, measured interop pass, then a control on the
 // SAME handle and stream. -DCONTROL_ONLY: interop warm-up, then only the control.
+// -DINIT_NOWAIT_DEPEND: the one-time init also carries nowait and a placeholder depend.
 
 #include <omp.h>
 #include <hip/hip_runtime_api.h>
@@ -148,7 +149,15 @@ int main(int argc, char** argv) {
     check(hipblasCreate(&handle), "hipblasCreate");
     // Once, before any pass: create the interop object and bind its stream.
     omp_interop_t io = omp_interop_none;
+#ifdef INIT_NOWAIT_DEPEND
+    // CCE 21.0.4 returns the HIP null stream for a plain init but a new stream
+    // when init carries nowait and depend. The token orders nothing else.
+    int init_token;
+    #pragma omp interop init(prefer_type("hip"), targetsync: io) nowait depend(inout: init_token)
+    #pragma omp taskwait
+#else
     #pragma omp interop init(prefer_type("hip"), targetsync: io)
+#endif
     const hipStream_t stream = get_stream(io, omp_get_interop_ptr);
     check(hipblasSetStream(handle, stream), "hipblasSetStream");
     std::printf("interop init: handle=%p  stream=%p%s\n", static_cast<void*>(handle),

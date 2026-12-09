@@ -14,4 +14,7 @@ FLAGS="-O2 -std=c++17 -fopenmp -D__HIP_PLATFORM_AMD__ -DTRACE_ROCTX -I$ROCM_PATH
 LIBS="-L$ROCM_PATH/lib -lhipblas -lamdhip64 -lrocprofiler-sdk-roctx"
 CC $FLAGS "$SRC"/omp_hipblas_daxpy.cpp $LIBS -o probe
 CC $FLAGS -DCONTROL_ONLY "$SRC"/omp_hipblas_daxpy.cpp $LIBS -o probe-control
-sha256sum "$SRC"/omp_hipblas_daxpy.cpp "$SRC"/check_daxpy_trace.py probe probe-control
+CC $FLAGS -DINIT_NOWAIT_DEPEND "$SRC"/omp_hipblas_daxpy.cpp $LIBS -o probe-initdep
+CC $FLAGS -DINIT_NOWAIT_DEPEND -DCONTROL_ONLY "$SRC"/omp_hipblas_daxpy.cpp $LIBS -o probe-initdep-control
+sha256sum "$SRC"/omp_hipblas_daxpy.cpp "$SRC"/check_daxpy_trace.py probe probe-control \
+  probe-initdep probe-initdep-control
