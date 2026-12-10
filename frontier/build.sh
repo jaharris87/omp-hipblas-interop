@@ -1,9 +1,15 @@
 #!/bin/bash
 # Build the probe and its control-only variant on Frontier (login node is fine).
-# Usage: frontier/build.sh SRC_DIR BUILD_DIR
+# Usage: frontier/build.sh [SRC_DIR [BUILD_DIR]]
+# SRC_DIR defaults to the repository root (the directory above this script) and
+# BUILD_DIR to build/ in the current directory.
 set -e
-SRC=$(cd "$1" && pwd)
-mkdir -p "$2" && cd "$2"
+SRC=$(cd "${1:-$(dirname "$0")/..}" && pwd)
+if [ ! -f "$SRC/omp_hipblas_daxpy.cpp" ]; then
+  echo "omp_hipblas_daxpy.cpp not found in $SRC" >&2
+  exit 1
+fi
+mkdir -p "${2:-build}" && cd "${2:-build}"
 module -q reset
 module -q load PrgEnv-cray cce/21.0.4 craype-accel-amd-gfx90a rocm/7.0.2
 module -t list > modules.txt 2>&1

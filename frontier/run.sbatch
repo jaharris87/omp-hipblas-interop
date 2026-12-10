@@ -7,12 +7,18 @@
 #SBATCH -t 00:20:00
 #SBATCH -o %x-%j.out
 # Traced runs of the interop probe on one MI250X GCD.
-# Submit from the work directory W that holds src/ and build/ (see frontier/build.sh).
+# Submit from the directory that holds build/ (see frontier/build.sh). That is normally
+# the repository root; the sources may also be in src/ there. SRC and BUILD override both.
 # PROBE and CONTROL select the executables, e.g. sbatch --export=ALL,PROBE=probe-initdep,CONTROL=probe-initdep-control
 
 W=${W:-$SLURM_SUBMIT_DIR}
-S=$W/src
-B=$W/build
+S=${SRC:-$W}
+if [ -z "$SRC" ] && [ ! -f "$S/omp_hipblas_daxpy.cpp" ]; then S=$W/src; fi
+B=${BUILD:-$W/build}
+if [ ! -f "$S/check_daxpy_trace.py" ] || [ ! -x "$B/${PROBE:-probe}" ]; then
+  echo "Sources not found in $S or executables not built in $B" >&2
+  exit 1
+fi
 P=$B/${PROBE:-probe}            # paired executable
 C=$B/${CONTROL:-probe-control}  # control-only executable
 RUN=$W/runs/$SLURM_JOB_ID

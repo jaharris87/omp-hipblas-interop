@@ -26,10 +26,15 @@ without the host waiting at either handoff.
 - `frontier/build.sh` and `frontier/run.sbatch` build and run it on Frontier
   (CCE 21.0.4, ROCm 7.0.2, one MI250X GCD).
 
+From the repository root:
+
 ```bash
-bash frontier/build.sh src build      # from a work directory holding src/
-sbatch frontier/run.sbatch            # from the same work directory
+bash frontier/build.sh                # sources in ., executables in build/
+sbatch frontier/run.sbatch            # outputs in runs/<job id>/
 ```
+
+`build.sh` also takes a source and a build directory (`bash frontier/build.sh SRC_DIR BUILD_DIR`).
+`run.sbatch` takes `SRC`, `BUILD`, `PROBE` and `CONTROL` through `sbatch --export=ALL,...`.
 
 The probe runs one OpenMP thread issuing work, so it does not test how several
 threads' library streams interact.
