@@ -1,2 +1,0 @@
-ROCR_VISIBLE_DEVICES=0
-pid 1763870's current affinity list: 49-55

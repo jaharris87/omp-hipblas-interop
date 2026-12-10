@@ -1,4 +1,6 @@
 build/
+build-amd/
+build-afar/
 runs/
 omp-hipblas-interop-*.out
 __pycache__/

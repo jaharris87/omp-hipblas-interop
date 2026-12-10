@@ -1,5 +1,6 @@
 #!/bin/bash
-# Build the probe and its control-only variant on Frontier (login node is fine).
+# Build the four probe executables on Frontier with CCE 21.0.4 + ROCm 7.0.2 (PrgEnv-cray, CC).
+# A login node is fine.
 # Usage: frontier/build.sh [SRC_DIR [BUILD_DIR]]
 # SRC_DIR defaults to the repository root (the directory above this script) and
 # BUILD_DIR to build/ in the current directory.

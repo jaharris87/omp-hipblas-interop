@@ -1,9 +1,0 @@
-interop init: handle=0xdb1950  stream=0x88a700
-n=67108864, prepare delay=128 iterations per element
-warmup begin: handle=0xdb1950  stream=0x88a700
-warmup values: PASS
-interop begin: handle=0xdb1950  stream=0x88a700
-interop values: PASS
-control begin: handle=0xdb1950  stream=0x88a700
-control values: FAIL y[0]=0, expected 6
-exit 0
