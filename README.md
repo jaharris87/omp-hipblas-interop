@@ -37,6 +37,24 @@ scale_output(...);     // target teams ... nowait depend(in: done)
 The desired behaviour is that the host returns from every line above at once,
 and the GPU runs prepare, daxpy and scale in that order.
 
+`omp_hipblas_daxpy.F90` is the same program in Fortran. It has the same passes,
+build options and ROCTx markers, so `check_daxpy_trace.py` reads its traces too.
+It calls hipBLAS and HIP through `bind(C)` interfaces, without hipfort:
+
+```fortran
+!$omp interop init(prefer_type("hip"), targetsync: io)
+...
+call prepare_inputs(n, delay, x, y, sink, ready)   ! target teams ... nowait depend(out:ready)
+!$omp interop use(io) nowait depend(in:ready)
+call check(hipblasDaxpy(handle, n, alpha, dx, 1, dy, 1), 'hipblasDaxpy')
+!$omp interop use(io) nowait depend(out:done)
+call scale_output(n, y, done)                      ! target teams ... nowait depend(in:done)
+!$omp taskwait
+```
+
+In the Fortran version, `x = i` and `y = 2(i-1)`, so a correct pass ends with
+`y = 10i - 4`.
+
 ## What the probe measures
 
 The program runs three passes on n = 2^26 doubles:
@@ -108,6 +126,19 @@ Outputs go to `runs/<job id>/`, one `*.check.txt` per traced run.
   `build-afar.sh` adds an rpath for every `-L` directory that `mpic++ -show` prints.
   The probe makes no MPI calls.
 
+### Fortran
+
+```bash
+bash frontier/build-fortran.sh cce     # or amd, afar; executables in build-fortran-<toolchain>/
+sbatch --export=ALL,BUILD=$PWD/build-fortran-cce,PROBE=probe-f,CONTROL=probe-f-control frontier/run.sbatch
+```
+
+`build-fortran.sh` builds `probe-f`, `probe-f-control`, `probe-f-initdep` and
+`probe-f-initdep-control` with the same options as the C++ scripts.
+- **`amd`:** calls ROCm 10.0.0's `amdflang` directly, because the `PrgEnv-amd`
+  `ftn` wrapper for `amd/10.0.0` fails with "Child failed to exec".
+- **`afar`:** adds `-fopenmp-version=60`.
+
 ## Results on Frontier (December 2026)
 
 Each row is one MI250X GCD.
@@ -167,10 +198,26 @@ plugin through llvm/llvm-project#234165 and #241176. The same code also notes th
 the `prefer_type` list "is not honored yet". Non-`targetsync` requests get an HSA
 object, not a HIP one.
 
+### Fortran: AMD flang does not compile `interop use ... depend`
+
+CCE 21.0.4 builds `omp_hipblas_daxpy.F90`. Neither AMD flang builds it.
+These are compile-only results from a Frontier login node:
+
+| Compiler | Result |
+| --- | --- |
+| ROCm 10.0.0 `amdflang` (AMD flang 23.0.0git, ROCm/llvm-project 8f497e0992), with or without `-fopenmp-version=60` | rejects both `interop use(io) nowait depend(...)` lines with "A DEPEND clause can only appear on the directive if the interop-type includes TARGETSYNC" |
+| AFAR 24.4 `amdflang` (AMD flang 24.0.0git, ROCm/llvm-project af5d6a9790), `-fopenmp-version=60` | accepts `interop init`, then fails while lowering the first `interop use`: "not yet implemented: Unhandled clause depend in omp.interop.use operation" |
+
+The ROCm 10.0.0 error is wrong for this program. `io` was initialized with
+`targetsync`, and OpenMP 5.1 allows `depend` on `interop use` for such an object.
+Even if both compilers accepted the program, it would then reach the runtime
+limitation above, as the C++ version does.
+
 ## What would make this work on AMD GPUs
 
 - **HIP `targetsync` interop:** the LLVM offload runtime would return a
   `hipStream_t` for `prefer_type("hip")`.
+- **Fortran:** AMD flang would accept `depend` on `interop use` and lower it.
 - **Handoffs on the GPU:** `interop use ... nowait depend(...)` would resolve its
   dependences on the GPU, for example with HIP events between the OpenMP queue and
   the `targetsync` stream. The host should not have to wait for the producer or the
@@ -181,5 +228,6 @@ object, not a HIP one.
 - **One thread:** one OpenMP thread submits all work. The probe does not test
   several threads with their own library streams.
 - **Scope:** one GCD, a single daxpy, and one job per configuration.
-- **AMD toolchains:** they stop at `interop init`, so neither their ordering nor
-  their host timing has been measured.
+- **AMD toolchains:** they stop at `interop init` (C++) or at compile time
+  (Fortran), so neither their ordering nor their host timing has been measured.
+- **Fortran version:** it has been compiled with CCE but not yet run.
